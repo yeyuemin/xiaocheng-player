@@ -5,7 +5,6 @@
 ## 版本
 
 - **2.0.0**：基于 [Koreplay](https://github.com/hjdhnx/Koreplay) 的 AGPL-3.0 二次修改版。奶油白 + 珊瑚橙主题，底栏点播/电视/短剧/设置，内置界面/Java/Python/QuickJS/Exo 5 个插件。APK：`xiaocheng-2.0.0.apk`（见 Releases）。
-- **1.0**：基于 OpenDsPlayer 的 GPL-3.0 二次修改版（原 1.6.1 换包名，可与 2.0.0 同时安装）。APK：`xiaocheng-1.0.apk`（见 Releases）。
 
 ## 下载
 
