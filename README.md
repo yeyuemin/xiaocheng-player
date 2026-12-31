@@ -8,10 +8,9 @@
 
 ## 下载
 
-APK 安装包在仓库的 [Releases](https://github.com/yeyuemin/xiaocheng-player/releases) 页面下载：2.0.0 下载 `xiaocheng-2.0.0.apk`，1.0 下载 `xiaocheng-1.0.apk`（打包完成后发布）。两个版本包名不同，可同时安装，订阅与记录互不共享，需分别导入。
+APK 安装包在仓库的 [Releases](https://github.com/yeyuemin/xiaocheng-player/releases) 页面下载：2.0.0 下载 `xiaocheng-2.0.0.apk`。
 
 ## 许可
 
 - 2.0.0 遵循 AGPL-3.0，上游 Koreplay / TVBoxOS / FongMi 等署名保留。
-- 1.0 遵循 GPL-3.0，上游 OpenDsPlayer 署名保留。
 - 本应用仅为本地播放客户端，不提供任何音视频内容。
