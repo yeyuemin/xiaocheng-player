@@ -96,6 +96,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Settings
+import com.github.tvbox.osc.mobile.ui.detail.VideoDownloads
+import com.github.tvbox.osc.mobile.ui.detail.downloadableEpisode
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LayersClear
@@ -130,6 +132,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -260,7 +263,7 @@ private class Tab private constructor(
     }
 }
 
-internal enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, SpecialSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, AiSubtitle, EpisodeRuleSetting, WallpaperSetting, Changelog, Contributors, CacheManage, LogSettings, BackupSync, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
+internal enum class Page { Tabs, Detail, ApiList, LiveConfig, TmdbConfig, TmdbSourceMatch, Extension, SpecialSources, ThemeSetting, RfwTheme, NavigationSetting, DanmakuStyleSetting, PlaybackSetting, AiSubtitle, EpisodeRuleSetting, WallpaperSetting, CacheManage, LogSettings, BackupSync, WallpaperLibrary, NodeWebview, Search, Favorite, History, SourceFolder }
 
 private data class SettingsSearchNavigation(
     val page: Page,
@@ -432,6 +435,7 @@ fun MobileRoot() {
     /** 首页主题打开了二级分类页：这时不显示底部导航 */
     var homeSubPage by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
+    val startupSplashActive = com.github.tvbox.osc.mobile.ui.splash.LocalStartupSplashActive.current
     var showApiPicker by remember { mutableStateOf(false) }
     var showPush by rememberSaveable { mutableStateOf(false) }
     var pendingLocalVideo by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1466,7 +1470,7 @@ fun MobileRoot() {
             Page.NavigationSetting, Page.PlaybackSetting, Page.WallpaperSetting,
             Page.WallpaperLibrary, Page.DanmakuStyleSetting, Page.AiSubtitle,
             Page.EpisodeRuleSetting, Page.TmdbConfig, Page.TmdbSourceMatch,
-            Page.SpecialSources, Page.Changelog, Page.Contributors,
+            Page.SpecialSources,
             Page.CacheManage, Page.LogSettings, Page.BackupSync -> "host.settings"
             else -> "host.vod"
         }
@@ -1664,7 +1668,7 @@ fun MobileRoot() {
                 page == Page.LiveConfig ||
                 page == Page.Extension ||
                 page == Page.WallpaperSetting || page == Page.SpecialSources || page == Page.ThemeSetting || page == Page.RfwTheme || page == Page.DanmakuStyleSetting || page == Page.PlaybackSetting || page == Page.AiSubtitle ||
-                page == Page.Changelog || page == Page.Contributors || page == Page.CacheManage || page == Page.LogSettings || page == Page.BackupSync ||
+                page == Page.CacheManage || page == Page.LogSettings || page == Page.BackupSync ||
                 page == Page.Search || page == Page.Favorite || page == Page.History -> {
                 navForward = false
                 page = Page.Tabs
@@ -1690,6 +1694,7 @@ fun MobileRoot() {
     }
 
     androidx.compose.runtime.CompositionLocalProvider(
+        com.github.tvbox.osc.mobile.ui.detail.LocalOfflinePlayback provides ::openPlaybackItem,
         com.github.tvbox.osc.mobile.extension.LocalExtensionNavigator provides extensionNavigator,
     ) {
     Box(Modifier.fillMaxSize()) {
@@ -2075,25 +2080,9 @@ fun MobileRoot() {
                         ),
                     )
                 }
-                if (tab == Tab.Home && tmdbStack.isEmpty() && !homeSubPage && !imeVisible &&
+                if (!startupSplashActive && tab == Tab.Home && tmdbStack.isEmpty() && !homeSubPage && !imeVisible &&
                     !vpmSkinActive &&
                     !showPush && !showApiPicker && openingItem == null && tmdbMatchLoading == null) {
-                    val starState = com.github.tvbox.osc.mobile.plugins.rememberOpenSourceStarState()
-                    com.github.tvbox.osc.mobile.ui.wallpaper.BaseThemeOverlay {
-                        com.github.tvbox.osc.mobile.plugins.OpenSourceStarStartupDialog(
-                            state = starState,
-                            onStar = {
-                                com.github.tvbox.osc.mobile.plugins.OpenSourceStarRepository.dismissStartupForSession()
-                                com.github.tvbox.osc.mobile.plugins.openOpenSourceStarRepo(context)
-                            },
-                            onDismissOnce = {
-                                com.github.tvbox.osc.mobile.plugins.OpenSourceStarRepository.dismissStartupForSession()
-                            },
-                            onNeverRemind = {
-                                com.github.tvbox.osc.mobile.plugins.OpenSourceStarRepository.dismissStartupForever(context)
-                            },
-                        )
-                    }
                     val updates = marketState?.value?.homeUpdates.orEmpty()
                     val previewUpdateNames = if (com.github.tvbox.osc.mobile.BuildConfig.DEBUG &&
                         activity?.intent?.getBooleanExtra("debug_preview_update_notice", false) == true &&
@@ -2351,19 +2340,7 @@ fun MobileRoot() {
                 })
             }
 
-            Page.Changelog -> WallpaperBackground(Modifier.fillMaxSize()) {
-                com.github.tvbox.osc.mobile.ui.settings.ChangelogScreen(onBack = {
-                    navForward = false
-                    page = Page.Tabs
-                })
-            }
 
-            Page.Contributors -> WallpaperBackground(Modifier.fillMaxSize()) {
-                com.github.tvbox.osc.mobile.ui.settings.ContributorsScreen(onBack = {
-                    navForward = false
-                    page = Page.Tabs
-                })
-            }
 
             Page.DanmakuStyleSetting -> WallpaperBackground(Modifier.fillMaxSize()) {
                 com.github.tvbox.osc.mobile.ui.settings.DanmakuStyleSettingScreen(onBack = {
@@ -3743,6 +3720,17 @@ internal fun TmdbDetailWithPlay(
                 panelOpen = episodeSheetOpen || inlinePlayerSheet == com.github.tvbox.osc.mobile.ui.player.PlayerSheet.Episodes,
             )
         } else null
+        var downloadOpen by remember(binding, inlineMode, inline.sourceIndex) { mutableStateOf(false) }
+        val downloads = com.github.tvbox.osc.mobile.extension.MobileExtensions.registry.feature(VideoDownloads::class.java)
+        val canDownload = downloads != null && (episodeSheetOpen || downloadOpen || episodeSheetMounted ||
+                inlinePlayerSheet == com.github.tvbox.osc.mobile.ui.player.PlayerSheet.Episodes) &&
+            hasCurrentInlineBinding() && !(inline.playingSourceIndex == inline.sourceIndex && vm.lastInlineRequest?.isLive == true) &&
+            playerSource?.episodes?.any { downloadableEpisode(it.url) } == true
+        val openDownloads: (() -> Unit)? = if (canDownload) ({
+            episodeSheetOpen = false
+            inlinePlayerSheet = com.github.tvbox.osc.mobile.ui.player.PlayerSheet.None
+            downloadOpen = true
+        }) else null
         // 内联播放器：非全屏时 16:9 停靠页面顶部，TMDB 详情内容在其下继续可见
         if (inlineMode && session != null) {
             if (playerStarted && inlinePlayerShown) {
@@ -3786,6 +3774,7 @@ internal fun TmdbDetailWithPlay(
                     qualities = inline.qualities,
                     qualityIndex = inline.qualityIndex,
                     onSelectQuality = ::selectInlineQuality,
+                    onDownload = openDownloads,
                     tmdbLogoUrl = TmdbApi.getImageUrl(state.displayLogoPath, "original"),
                     // 全屏播放左下角头像条：数据来自 TMDB 详情的 credits
                     tmdbCast = state.credits?.cast.orEmpty().take(12).map {
@@ -3826,6 +3815,15 @@ internal fun TmdbDetailWithPlay(
             }
         }
 
+        if (downloadOpen && canDownload) {
+            vm.inlineDownloadState()?.let { state ->
+                downloads?.Sheet(state, {
+                    if (hasCurrentInlineBinding() && vm.inline.value === inline)
+                        currentInlinePlayer()?.downloadRequest(state.inlinePlay) else null
+                }) { downloadOpen = false }
+            }
+        }
+
         // 内联选集面板
         if ((if (style2) episodeSheetOpen else episodeSheetMounted) && hasCurrentInlineBinding()) {
             WithUiStyle(UiStyle.CLASSIC) {
@@ -3841,6 +3839,7 @@ internal fun TmdbDetailWithPlay(
                         playInlineEpisode(index)
                     },
                     onSelectQuality = ::selectInlineQuality,
+                    onDownload = openDownloads,
                     onDismiss = { episodeSheetOpen = false },
                 )
             }
@@ -3854,6 +3853,7 @@ internal fun TmdbDetailWithPlay(
  */
 @Composable
 private fun InlineEpisodeSheet(
+    onDownload: (() -> Unit)?,
     playerEpisodeMeta: List<EpisodeMeta?>?,
     inline: com.github.tvbox.osc.mobile.ui.tmdb.InlineVodState,
     hazeState: HazeState,
@@ -3886,6 +3886,7 @@ private fun InlineEpisodeSheet(
             qualityIndex = inline.qualityIndex,
             onSelectQuality = onSelectQuality,
             toolbarActions = {
+                com.github.tvbox.osc.mobile.ui.player.EpisodeDownloadAction(onDownload)
                 Box(
                     Modifier
                         .size(32.dp)
@@ -4053,7 +4054,7 @@ private fun BottomNavBar(
     }
     val coral = Color(0xFFFD7A57)
     val dark = scheme.background.isDarkTone()
-    val barColor = if (dark) Color(0xFF2C231D) else Color.White
+    val barColor = if (dark) Color(0xFF2C231D).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.55f)
     val inactiveTint = if (dark) Color(0xFFB8A696) else Color(0xFF6F6259)
     val shape = RoundedCornerShape(50)
     Box(
@@ -4063,52 +4064,72 @@ private fun BottomNavBar(
             .padding(bottom = 10.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Row(
+        BoxWithConstraints(
             Modifier
-                .fillMaxWidth(0.82f)
+                .fillMaxWidth(0.92f)
                 .height(64.dp)
                 .shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.16f))
                 .clip(shape)
-                .background(barColor)
-                .border(1.dp, if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFFF0E2D4), shape)
+                // 玻璃液态：真毛玻璃模糊 + 半透明渐变 + 边缘高光
+                .hazeBlur(HazeInput.Sources(hazeState), HazeMaterials.regular(if (dark) Color(0xFF2C231D) else Color.White))
+                .background(Brush.linearGradient(listOf(barColor, barColor.copy(alpha = 0.35f), Color.White.copy(alpha = if (dark) 0.06f else 0.25f))))
+                .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.75f), Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.45f))), shape)
                 .padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            entries.forEach { entry ->
-                val selected = entry == current
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(interactionSource = interaction, indication = null) { onSelect(entry) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Box(
-                        Modifier
-                            .width(46.dp)
-                            .height(30.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) coral else Color.Transparent),
-                        contentAlignment = Alignment.Center,
+            // 1.0 动态：橙胶囊弹性滑动到选中项（spring 带轻微回弹）
+            val itemWidth = maxWidth / entries.size.coerceAtLeast(1)
+            val selectedIndex = entries.indexOf(current).coerceAtLeast(0)
+            val capsuleX by androidx.compose.animation.core.animateDpAsState(
+                itemWidth * selectedIndex + 4.dp,
+                androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 380f),
+                label = "classicNavCapsule",
+            )
+            Box(
+                Modifier
+                    .offset(x = capsuleX, y = 6.dp)
+                    .width(itemWidth - 8.dp)
+                    .height(52.dp)
+                    .shadow(12.dp, RoundedCornerShape(26.dp), ambientColor = coral.copy(alpha = 0.35f), spotColor = coral.copy(alpha = 0.35f))
+                    .clip(RoundedCornerShape(26.dp))
+                    // 1.0 精确选中色：FD7A57@0.85 → FF9A3D@0.62 左上到右下渐变 + 白边 0.65
+                    .background(Brush.linearGradient(listOf(coral.copy(alpha = 0.85f), Color(0xFFFF9A3D).copy(alpha = 0.62f))))
+                    .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(26.dp)),
+            )
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                entries.forEach { entry ->
+                    val selected = entry == current
+                    val scale by androidx.compose.animation.core.animateFloatAsState(
+                        if (selected) 1.08f else 0.94f,
+                        androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 420f),
+                        label = "classicNavScale",
+                    )
+                    val iconTint by androidx.compose.animation.animateColorAsState(
+                        if (selected) Color.White else inactiveTint,
+                        androidx.compose.animation.core.tween(220), label = "classicNavIcon",
+                    )
+                    val labelTint by androidx.compose.animation.animateColorAsState(
+                        if (selected) Color.White else inactiveTint,
+                        androidx.compose.animation.core.tween(220), label = "classicNavLabel",
+                    )
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight()
+                            .clickable(interactionSource = interaction, indication = null) { onSelect(entry) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
-                        Icon(
-                            imageVector = if (selected) entry.activeIcon else entry.icon,
-                            contentDescription = entry.label,
-                            tint = if (selected) Color.White else inactiveTint,
-                            modifier = Modifier.size(21.dp),
-                        )
-                    }
-                    if (themeConfig.navLabels) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = entry.label,
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) coral else inactiveTint,
-                        )
+                        Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (selected) entry.activeIcon else entry.icon,
+                                contentDescription = entry.label,
+                                tint = iconTint,
+                                modifier = Modifier.size(22.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+                            )
+                        }
+                        if (themeConfig.navLabels) {
+                            Spacer(Modifier.height(1.dp))
+                            Text(entry.label, fontSize = 11.sp, lineHeight = 13.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = labelTint)
+                        }
                     }
                 }
             }
@@ -4151,7 +4172,7 @@ private fun ModernLiquidNavBar(
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
             .padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
-            .height(if (showLabels) 60.dp else 52.dp)
+            .height(if (showLabels) 52.dp else 46.dp)
             .shadow(18.dp, shape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.22f)),
     ) {
         // 高光描边由 LiquidGlass 画；内部留 4 给镜片

@@ -68,13 +68,14 @@ data class ThemeConfig(
     val fontScale: FontScale = FontScale.NORMAL,
     /** null 保留各布局原有字号；手动设置后所有详情文字片名使用同一字号。 */
     val detailTitleSizeSp: Int? = null,
-    val homeCategorySpacingDp: Int = 8,
+    val homeCategorySpacingDp: Int = 3,
     val filterItemSpacingDp: Int = 8,
     val corner: CornerStyle = CornerStyle.STANDARD,
     val motion: MotionSpeed = MotionSpeed.NORMAL,
     val haptics: Boolean = true,
     val navLabels: Boolean = true,
-    val navigation: NavigationConfig = NavigationConfig(),
+    /** 默认底栏：独立自定义导航开 + 快速套用「液态玻璃」效果 */
+    val navigation: NavigationConfig = NavigationConfig(enabled = true),
     val navigationPresets: List<SavedNavigationPreset> = emptyList(),
     /** 短剧（红橙）与直播全屏面板（蓝）保留各自品牌色；关闭后统一用强调色 */
     val brandColors: Boolean = true,
@@ -98,6 +99,12 @@ object ThemeState {
     private const val XIAOCHENG_DEFAULTS_KEY = "xiaochengWarmDefaultsV1"
     /** 小橙底栏定版（经典悬浮白胶囊）一次性迁移标记 */
     private const val XIAOCHENG_NAV_KEY = "xiaochengNavDefaultsV2"
+    /** 重选液态玻璃误启用自定义导航的一次性修复标记 */
+    private const val XIAOCHENG_NAV_FIX_KEY = "xiaochengNavLiquidReselectFixV3"
+    /** 分类间距紧凑化一次性迁移标记 */
+    private const val XIAOCHENG_CATEGORY_SPACING_KEY = "xiaochengCategorySpacingV4"
+    /** 底栏默认液态玻璃（独立自定义导航开）一次性迁移标记 */
+    private const val XIAOCHENG_NAV_LIQUID_KEY = "xiaochengNavLiquidDefaultV5"
     const val MAX_CUSTOM_COLORS = 8
 
     private val _config = MutableStateFlow(load())
@@ -126,7 +133,7 @@ object ThemeState {
 
     fun persistNavigation() = persistCurrent()
 
-    fun resetNavigation() = update { it.copy(navigation = legacyNavigationConfig(it.uiStyle, it.navLabels)) }
+    fun resetNavigation() = update { it.copy(navigation = NavigationConfig(enabled = true)) }
 
     fun saveNavigationPreset(name: String): Boolean {
         val current = _config.value
@@ -177,11 +184,14 @@ object ThemeState {
     }
 
     private fun load(): ThemeConfig {
-        Hawk.get<String>(KEY, null)?.let { saved -> ThemeCodec.decode(saved)?.let { return applyXiaochengNavOnce(applyXiaochengDefaultsOnce(migrateAccentOnce(it))) } }
+        Hawk.get<String>(KEY, null)?.let { saved -> ThemeCodec.decode(saved)?.let { return applyXiaochengNavLiquidOnce(applyXiaochengCategorySpacingOnce(applyXiaochengNavFixOnce(applyXiaochengNavOnce(applyXiaochengDefaultsOnce(migrateAccentOnce(it)))))) } }
         // 新装用户直接用新默认，标记为已迁移，以后手动改设置不会被改掉
         Hawk.put(ACCENT_MIGRATION_KEY, true)
         Hawk.put(XIAOCHENG_DEFAULTS_KEY, true)
         Hawk.put(XIAOCHENG_NAV_KEY, true)
+        Hawk.put(XIAOCHENG_NAV_FIX_KEY, true)
+        Hawk.put(XIAOCHENG_CATEGORY_SPACING_KEY, true)
+        Hawk.put(XIAOCHENG_NAV_LIQUID_KEY, true)
         return ThemeConfig()
     }
 
@@ -222,6 +232,54 @@ object ThemeState {
         )
         Hawk.put(KEY, ThemeCodec.encode(migrated))
         Hawk.put(XIAOCHENG_NAV_KEY, true)
+        return migrated
+    }
+
+    /**
+     * 一次性修复：默认底栏是内置液态玻璃胶囊（自定义导航未启用），但材质页显示「液态玻璃」已选中，
+     * 旧版重选它会误启用一整套默认自定义导航、底栏跳成另一套样式。若当前导航恰好是「默认配置+已启用」
+     * （即那次误触的结果、未做任何自定义），恢复为未启用状态回到默认底栏；真自定义过的不动。
+     */
+    private fun applyXiaochengNavFixOnce(config: ThemeConfig): ThemeConfig {
+        if (Hawk.get<Boolean>(XIAOCHENG_NAV_FIX_KEY, false) == true) return config
+        Hawk.put(XIAOCHENG_NAV_FIX_KEY, true)
+        if (config.navigation != NavigationConfig(enabled = true)) return config
+        val migrated = config.copy(navigation = NavigationConfig())
+        Hawk.put(KEY, ThemeCodec.encode(migrated))
+        return migrated
+    }
+
+    /** 一次性把仍是旧默认 8dp 的分类间距收紧到 3dp；用户自己调过的不动，之后改动保留 */
+    private fun applyXiaochengCategorySpacingOnce(config: ThemeConfig): ThemeConfig {
+        if (Hawk.get<Boolean>(XIAOCHENG_CATEGORY_SPACING_KEY, false) == true) return config
+        Hawk.put(XIAOCHENG_CATEGORY_SPACING_KEY, true)
+        if (config.homeCategorySpacingDp != 8) return config
+        val migrated = config.copy(homeCategorySpacingDp = 3)
+        Hawk.put(KEY, ThemeCodec.encode(migrated))
+        return migrated
+    }
+
+    /**
+     * 覆盖升级首次默认底栏液态玻璃：独立自定义导航开 + 快速套用「液态玻璃」。
+     * 只对仍是未手动改过的默认导航（关闭状态的默认/经典/现代旧默认）生效；
+     * 用户手动改过导航设置的原样保留，之后改动也不再被覆盖。
+     */
+    private fun applyXiaochengNavLiquidOnce(config: ThemeConfig): ThemeConfig {
+        if (Hawk.get<Boolean>(XIAOCHENG_NAV_LIQUID_KEY, false) == true) return config
+        Hawk.put(XIAOCHENG_NAV_LIQUID_KEY, true)
+        val untouchedDefaults = setOf(
+            NavigationConfig(),
+            legacyNavigationConfig(UiStyle.CLASSIC, true),
+            legacyNavigationConfig(UiStyle.CLASSIC, false),
+            legacyNavigationConfig(UiStyle.MODERN, true),
+            legacyNavigationConfig(UiStyle.MODERN, false),
+        )
+        if (config.navigation !in untouchedDefaults) return config
+        val migrated = config.copy(
+            navigation = config.navigation.withPreset(NavigationPreset.LIQUID)
+                .copy(enabled = true, labels = config.navigation.labels),
+        )
+        Hawk.put(KEY, ThemeCodec.encode(migrated))
         return migrated
     }
 

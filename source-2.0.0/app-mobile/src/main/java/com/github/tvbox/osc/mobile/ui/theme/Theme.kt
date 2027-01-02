@@ -60,9 +60,10 @@ private val OledNeutrals = DarkNeutrals.copy(
 private fun Neutrals.tinted(toward: Color, amount: Float): Neutrals {
     if (amount <= 0f) return this
     return copy(
-        canvas = lerp(canvas, toward, amount * 0.55f),
-        surface = lerp(surface, toward, amount * 0.22f),
-        surfaceAlt = lerp(surfaceAlt, toward, amount * 0.5f),
+        // 小橙层次：底色保持浅，卡片/选项块染色更深一档
+        canvas = lerp(canvas, toward, amount * 0.08f),
+        surface = lerp(surface, toward, amount * 0.18f),
+        surfaceAlt = lerp(surfaceAlt, toward, amount * 0.30f),
         line = lerp(line, toward, amount * 0.4f),
     )
 }
