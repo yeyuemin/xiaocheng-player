@@ -98,6 +98,8 @@ public class VpmInlinePlayerView extends FrameLayout implements InlinePlayer {
 
     // 全屏状态：原父容器与位置，退出时原样放回。
     private boolean fullscreen = false;
+    /** 本类自己挪移视图（进/退全屏）期间为 true，attach/detach 不误判。 */
+    private boolean movingForFullscreen = false;
     private ViewGroup fullscreenDecor;
     private ViewGroup fullscreenParent;
     private ViewGroup.LayoutParams fullscreenLayoutParams;
@@ -364,9 +366,13 @@ public class VpmInlinePlayerView extends FrameLayout implements InlinePlayer {
                 playerView.setControllerShowTimeoutMs(3000);
                 playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
                 playerView.setKeepContentOnPlayerReset(true);
-                playerView.setFullscreenButtonClickListener(isFullscreen -> {
-                    if (isFullscreen) exitFullscreen();
-                    else enterFullscreen();
+                // media3 回调参数是「点击后应进入的状态」：true=应全屏，
+                // 不是点击前的状态。此前写反，第一次点全屏只会走
+                // exitFullscreen 空转、图标却切成退出态，再点才真进全屏，
+                // 状态与画面全程错位（黑屏/任务卡快照异常即源于此）。
+                playerView.setFullscreenButtonClickListener(shouldBeFullscreen -> {
+                    if (shouldBeFullscreen) enterFullscreen();
+                    else exitFullscreen();
                 });
                 addView(playerView, 0, new LayoutParams(
                         LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -468,13 +474,20 @@ public class VpmInlinePlayerView extends FrameLayout implements InlinePlayer {
         fullscreenParent = parent;
         fullscreenIndex = parent.indexOfChild(this);
         fullscreenLayoutParams = getLayoutParams();
-        parent.removeView(this);
-
-        ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
-        fullscreenDecor = decor;
-        decor.addView(this, new FrameLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        // 先置位再挪移：removeView 的 detach 不能按「离开页面」排暂停，
+        // addView 的 attach 也不能按「模块抢回视图」误退全屏。
         fullscreen = true;
+        movingForFullscreen = true;
+        try {
+            parent.removeView(this);
+            ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
+            fullscreenDecor = decor;
+            decor.addView(this, new FrameLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            bringToFront();
+        } finally {
+            movingForFullscreen = false;
+        }
         if (playerView != null) playerView.setFullscreenButtonState(true);
 
         savedOrientation = activity.getRequestedOrientation();
@@ -493,14 +506,21 @@ public class VpmInlinePlayerView extends FrameLayout implements InlinePlayer {
 
     private void exitFullscreen() {
         if (!fullscreen) return;
-        fullscreen = false;
         Activity activity = findActivity(getContext());
         ViewGroup parent = getParent() instanceof ViewGroup ? (ViewGroup) getParent() : null;
-        if (parent != null) parent.removeView(this);
-        if (fullscreenParent != null) {
-            int index = Math.min(Math.max(fullscreenIndex, 0), fullscreenParent.getChildCount());
-            fullscreenParent.addView(this, index, fullscreenLayoutParams);
+        // 挪移完成前保持 fullscreen=true 并打 moving 标记：放回详情页的
+        // attach 若按「模块抢回」处理会重复恢复方向/系统栏并清状态。
+        movingForFullscreen = true;
+        try {
+            if (parent != null) parent.removeView(this);
+            if (fullscreenParent != null) {
+                int index = Math.min(Math.max(fullscreenIndex, 0), fullscreenParent.getChildCount());
+                fullscreenParent.addView(this, index, fullscreenLayoutParams);
+            }
+        } finally {
+            movingForFullscreen = false;
         }
+        fullscreen = false;
         fullscreenParent = null;
         fullscreenDecor = null;
         fullscreenLayoutParams = null;
@@ -529,7 +549,8 @@ public class VpmInlinePlayerView extends FrameLayout implements InlinePlayer {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         mainHandler.removeCallbacks(detachPause);
-        if (fullscreen && fullscreenDecor != null && getParent() != fullscreenDecor) {
+        if (!movingForFullscreen && fullscreen && fullscreenDecor != null
+                && getParent() != fullscreenDecor) {
             // 全屏中模块重渲染把视图挪回了详情页：按退出全屏收尾，
             // 恢复横竖屏与系统栏，视图留在模块放的位置不再抢回。
             fullscreen = false;
@@ -553,7 +574,7 @@ public class VpmInlinePlayerView extends FrameLayout implements InlinePlayer {
         super.onDetachedFromWindow();
         // 页面重渲染/全屏挪移都会短暂 detach；延时确认真离开页面才暂停，
         // 避免音频在后台继续响，也避免重渲染误停。
-        if (!fullscreen && !released) {
+        if (!movingForFullscreen && !fullscreen && !released) {
             mainHandler.removeCallbacks(detachPause);
             mainHandler.postDelayed(detachPause, DETACH_PAUSE_MS);
         }
