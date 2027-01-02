@@ -1,3 +1,5 @@
+<p align="center"><img src="icon.png" width="128"></p>
+
 # 小橙播放器 Xiaocheng Player
 
 安卓空壳播放器，支持 TVBox / 猫源订阅（订阅链接由用户自行填写，本项目不提供任何内容源）。
