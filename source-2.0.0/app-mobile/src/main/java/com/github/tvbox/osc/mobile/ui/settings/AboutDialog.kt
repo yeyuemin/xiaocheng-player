@@ -90,16 +90,6 @@ internal fun AboutDialog(
                 .clip(RoundedCornerShape(18.dp))
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(18.dp)),
         ) {
-            AboutLinkRow(Icons.Rounded.VerifiedUser, SettingsTint.Green, "版本检测", "当前版本 $version，点此检查更新") {
-                // 更新逻辑在宿主 MainActivity，ui 插件经反射调用，避免类加载器耦合
-                val act = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
-                    .firstOrNull { it is android.app.Activity } as? android.app.Activity
-                val ok = act != null && runCatching {
-                    act.javaClass.getMethod("checkAppUpdateManual").invoke(act)
-                }.isSuccess
-                if (!ok) Toast.makeText(context, "暂时无法检测更新", Toast.LENGTH_SHORT).show()
-            }
-            SettingsDivider(start = 50.dp)
             AboutLinkRow(Icons.Rounded.Public, SettingsTint.Teal, "发布页", SiteUrl.removePrefix("https://")) { openLink(SiteUrl) }
             SettingsDivider(start = 50.dp)
             AboutLinkRow(Icons.Rounded.Code, SettingsTint.Indigo, "项目主页", "源码、下载与更新日志") { openLink(ProjectUrl) }
@@ -156,6 +146,7 @@ private fun AboutHero(version: String) {
         Spacer(Modifier.height(14.dp))
         Text("小橙播放器", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = scheme.onSurface)
         Spacer(Modifier.height(6.dp))
+        // 版本胶囊即检测更新按钮：点击检测新版，有新版由宿主弹窗
         Text(
             if (version.isBlank()) "开发版" else "版本 $version",
             fontSize = 12.sp,
@@ -164,6 +155,15 @@ private fun AboutHero(version: String) {
             modifier = Modifier
                 .clip(CircleShape)
                 .background(scheme.primary.copy(alpha = 0.10f))
+                .clickable {
+                    // 更新逻辑在宿主 MainActivity，ui 插件经反射调用，避免类加载器耦合
+                    val act = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+                        .firstOrNull { it is android.app.Activity } as? android.app.Activity
+                    val ok = act != null && runCatching {
+                        act.javaClass.getMethod("checkAppUpdateManual").invoke(act)
+                    }.isSuccess
+                    if (!ok) Toast.makeText(context, "暂时无法检测更新", Toast.LENGTH_SHORT).show()
+                }
                 .padding(horizontal = 10.dp, vertical = 3.dp),
         )
         Spacer(Modifier.height(10.dp))

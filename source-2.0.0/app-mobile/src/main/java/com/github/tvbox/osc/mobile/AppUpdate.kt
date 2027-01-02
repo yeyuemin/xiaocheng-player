@@ -2,6 +2,17 @@ package com.github.tvbox.osc.mobile
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.ViewGroup
+import android.view.Window
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -112,14 +123,61 @@ internal object AppUpdate {
         return Info(tag, body, apkUrl, apkSize, remoteCode, currentCode, pkg.versionName ?: "", newer)
     }
 
+    /** 款式 A：奶油卡片居中，橙色上箭头圆标+版本胶囊，取消/立即下载双胶囊。 */
     private fun promptDownload(activity: Activity, scope: CoroutineScope, info: Info) {
-        val sizeText = if (info.apkSize > 0) "（约 ${info.apkSize / 1024 / 1024} MB）" else ""
-        AlertDialog.Builder(activity)
-            .setTitle("发现新版本 ${info.tag.removePrefix("v")}")
-            .setMessage("有新版本可更新$sizeText，是否下载？\n下载完成后会提示安装。")
-            .setPositiveButton("下载") { _, _ -> download(activity, scope, info) }
-            .setNegativeButton("取消", null)
-            .show()
+        val d = activity.resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        fun roundBg(color: String, radiusDp: Int) = GradientDrawable().apply {
+            setColor(Color.parseColor(color)); cornerRadius = dp(radiusDp).toFloat()
+        }
+        fun text(t: String, size: Float, color: String, bold: Boolean = false) = TextView(activity).apply {
+            text = t; textSize = size; setTextColor(Color.parseColor(color))
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+        }
+        val dialog = Dialog(activity)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val card = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            background = roundBg("#FFF7EE", 28); setPadding(dp(24), dp(28), dp(24), dp(22))
+        }
+        card.addView(text("↑", 30f, "#F26A2E", true).apply {
+            gravity = Gravity.CENTER; background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; setColor(Color.parseColor("#FFE3D3"))
+            }
+        }, LinearLayout.LayoutParams(dp(68), dp(68)))
+        card.addView(text("发现新版本", 24f, "#3A2418", true).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) })
+        card.addView(text("版本 ${info.tag.removePrefix("v")}", 14f, "#F26A2E").apply {
+            gravity = Gravity.CENTER; background = roundBg("#FFE3D3", 999); setPadding(dp(14), dp(5), dp(14), dp(5))
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
+        val notes = info.notes.lineSequence()
+            .filterNot { it.contains("versionCode", ignoreCase = true) }
+            .map { it.trim().removePrefix("-").removePrefix("·").trim() }.filter { it.isNotEmpty() }
+            .joinToString("\n") { "· $it" }.ifBlank { "· 界面与体验优化" }
+        val notesView = text(notes, 15f, "#7A6A5E").apply { setLineSpacing(dp(6).toFloat(), 1f) }
+        card.addView(ScrollView(activity).apply { addView(notesView) },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20); height = dp(120) })
+        val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val cancel = text("取消", 16f, "#7A6A5E").apply {
+            gravity = Gravity.CENTER; background = roundBg("#F1E7DC", 999); setPadding(0, dp(13), 0, dp(13))
+            setOnClickListener { dialog.dismiss() }
+        }
+        val ok = text("立即下载", 16f, "#FFFFFF", true).apply {
+            gravity = Gravity.CENTER; background = roundBg("#F26A2E", 999); setPadding(0, dp(13), 0, dp(13))
+            setOnClickListener { dialog.dismiss(); download(activity, scope, info) }
+        }
+        row.addView(cancel, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(12) })
+        row.addView(ok, LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(22) })
+        val sizeText = if (info.apkSize > 0) "约 ${info.apkSize / 1024 / 1024} MB · " else ""
+        card.addView(text("${sizeText}下载后提示安装", 13f, "#9A8A7C").apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14) })
+        dialog.setContentView(card)
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout((activity.resources.displayMetrics.widthPixels * 0.86).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        dialog.show()
     }
 
     private fun download(activity: Activity, scope: CoroutineScope, info: Info) {
